@@ -23,7 +23,8 @@ class ResolverTests(unittest.TestCase):
         self.path.write_text(self.original)
 
     def resolve(self, *pairs):
-        ips = {"hd": "10.0.0.1", "uhd": "10.0.0.2", "sonarr": "10.0.0.3"}
+        ips = {"hd": "10.0.0.1", "uhd": "10.0.0.2", "sonarr": "10.0.0.3",
+               "radarr-anime": "10.0.0.4", "4k": "10.0.0.5", "sonarr-anime": "10.0.0.6", "tv": "10.0.0.7"}
         with patch.object(resolver, "resolve_ip", side_effect=ips.get), \
                 patch("sys.argv", ["resolver", str(self.path), *pairs]):
             resolver.main()
@@ -52,11 +53,18 @@ class ResolverTests(unittest.TestCase):
             self.resolve("hd:7878", "sonarr:8989")
         self.assertEqual(self.path.read_text(), self.original)
 
-    def test_inline_urls(self):
-        content = "instances: [{name: hd, url: http://a:7878}, {name: uhd, url: http://b:7878}]"
+    def test_inline_urls_with_custom_radarr_and_sonarr_names(self):
+        content = """instances:
+  - {name: radarr-anime, url: http://a:7878}
+  - {name: tv, url: http://b:8989}
+  - {name: 4k, url: http://c:7878}
+  - {name: sonarr-anime, url: http://d:8989}
+"""
         self.path.write_text(content)
-        self.resolve("hd:7878", "uhd:7878")
-        self.assertEqual(self.path.read_text(), content.replace("//a", "//10.0.0.1").replace("//b", "//10.0.0.2"))
+        self.resolve("sonarr-anime:8989", "4k:7878", "tv:8989", "radarr-anime:7878")
+        expected = content.replace("//a", "//10.0.0.4").replace("//b", "//10.0.0.7")
+        expected = expected.replace("//c", "//10.0.0.5").replace("//d", "//10.0.0.6")
+        self.assertEqual(self.path.read_text(), expected)
 
     def test_other_config_layout(self):
         self.path.write_text("sonarr: http://old:8989\n")

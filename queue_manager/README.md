@@ -78,9 +78,11 @@ curl -fsSL https://raw.githubusercontent.com/TotAnon/scripts/main/resolve_and_pa
 
 `resolve_and_patch.py` looks up the current IP of your `radarr`, `sonarr` and `qui` containers before each run and writes it into `queue_manager.yml`, so the script still finds them on a custom Docker network even after an IP changes. If your containers are reachable at fixed addresses instead, you can drop that step from `queue_manager.sh` and put the addresses in the yml yourself.
 
-For shared internal ports, pass every container (e.g. `radarr-hd:7878 radarr-uhd:7878`)
-and set each YAML instance `name` to its exact container name. Update the wrapper
-and helper together so the resolver can use the virtual environment's PyYAML.
+Radarr and Sonarr containers can have any name. For each shared internal port,
+list every container in the wrapper and match each YAML `name` exactly, including case.
+For example, use `radarr-anime:7878 4k:7878 sonarr-anime:8989 tv:8989` alongside
+`qui:7476`. Keep `type` set to `radarr` or `sonarr`. Update the wrapper and helper
+together so the resolver can use the virtual environment's PyYAML.
 If Arr rejects Docker IPs with **Invalid Hostname**, skip the resolver and use
 distinct published host ports on `127.0.0.1`.
 
