@@ -66,6 +66,30 @@ class ResolverTests(unittest.TestCase):
         expected = expected.replace("//c", "//10.0.0.5").replace("//d", "//10.0.0.6")
         self.assertEqual(self.path.read_text(), expected)
 
+    def test_discover_names_and_ports_from_yaml(self):
+        content = """instances:
+  - {name: radarr-whatever, url: http://old:7878}
+  - {name: movies, url: http://old:7878}
+  - {name: sonarr-family, url: http://old:9999/base}
+  - {name: Sonarr, url: http://old:8989}
+"""
+        self.path.write_text(content)
+        names = ["radarr-whatever", "movies", "sonarr-family", "sonarr"]
+        ips = {name: f"10.0.0.{i}" for i, name in enumerate(names, 1)}
+        with patch.object(resolver, "resolve_ip", side_effect=ips.get), \
+                patch("sys.argv", ["resolver", str(self.path), "--from-instances"]):
+            resolver.main()
+        for ip in ips.values():
+            content = content.replace("old", ip, 1)
+        self.assertEqual(self.path.read_text(), content)
+
+    def test_discovery_failure_does_not_write(self):
+        self.path.write_text(self.original.replace("name: TV", "name: unavailable"))
+        before = self.path.read_bytes()
+        with self.assertRaises(SystemExit):
+            self.resolve("--from-instances")
+        self.assertEqual(self.path.read_bytes(), before)
+
     def test_other_config_layout(self):
         self.path.write_text("sonarr: http://old:8989\n")
         self.resolve("sonarr:8989")

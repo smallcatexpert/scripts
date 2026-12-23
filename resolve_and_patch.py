@@ -10,15 +10,15 @@ across upgradinatorr.yml, renameinatorr.yml, blocklist_cleaner.yml, and
 asset_cleanup.yml, even though they each structure their config
 differently (flat instance lists vs. nested radarr/sonarr/plex blocks).
 
-For shared Queue Manager ports, the YAML instance names must match the
-container names. The wrapper supplies PyYAML from its virtual environment.
+Use --from-instances to read Queue Manager container names and ports
+from YAML. The wrapper supplies PyYAML from its virtual environment.
 
 No hardcoded IPs, ever. No port mapping/exposure required — this works
 for containers on a custom Docker network reachable directly from the
 Unraid host, which is your setup.
 
 Usage:
-    resolve_and_patch.py <config.yml> <container:port> [<container:port> ...]
+    resolve_and_patch.py <config.yml> [--from-instances] [<container:port> ...]
 
 Example:
     resolve_and_patch.py upgradinatorr.yml radarr:7878 sonarr:8989
@@ -63,7 +63,7 @@ def resolve_ip(container_name: str) -> str | None:
     return ips[0]
 
 
-def instance_urls(content, pattern):
+def instance_urls(content, pattern, discover=False):
     """Group Queue Manager URL nodes by port without re-serializing the YAML."""
     if not re.search(r"""(?:^|[,{])\s*['"]?instances['"]?\s*:""", content, re.M):
         return {}
@@ -82,28 +82,40 @@ def instance_urls(content, pattern):
         return {}
 
     groups = {}
+    seen = set()
     for item in instances.value:
         if not isinstance(item, yaml.MappingNode):
             sys.exit("Invalid Queue Manager instance.")
         fields = {k.value: v for k, v in item.value}
         url = fields.get("url")
+        name = fields.get("name")
+        name = name.value if isinstance(name, yaml.ScalarNode) else ""
+        if discover:
+            # Upstream sample labels refer to the lowercase Docker defaults.
+            if name in ("Radarr", "Sonarr"):
+                name = name.lower()
+            if name in seen or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", name):
+                sys.exit("Each instance needs a unique Docker container name.")
+            seen.add(name)
         if isinstance(url, yaml.ScalarNode) and (match := pattern.match(url.value)):
             start = url.start_mark.index + int(url.style in ("'", '"'))
             if not content.startswith(url.value, start):
                 sys.exit("Expected a plain or quoted instance URL.")
-            groups.setdefault(match[3], []).append((fields.get("name"), start))
+            groups.setdefault(match[3], []).append((name, start))
+        elif discover:
+            sys.exit(f"Expected an HTTP(S) URL with an internal port for {name}.")
     return groups
 
 
-def resolve_hosts(by_port, groups):
+def resolve_hosts(by_port, groups, discover=False):
     single, hosts = {}, {}
     for port, addresses in by_port.items():
-        if len(addresses) == 1 and len(groups.get(port, [])) <= 1:
+        if len(addresses) == 1 and (port not in groups or (not discover and len(groups[port]) == 1)):
             single[port] = next(iter(addresses.values()))
             continue
         remaining = addresses.copy()
         for name, start in groups.get(port, []):
-            ip = remaining.pop(name.value, None) if name else None
+            ip = remaining.pop(name, None)
             if not ip or start in hosts:
                 sys.exit(f"Port {port} requires a distinct URL and matching name per container.")
             hosts[start] = ip
@@ -114,12 +126,24 @@ def resolve_hosts(by_port, groups):
 
 def main():
     if len(sys.argv) < 3:
-        print(f"Usage: {sys.argv[0]} <config.yml> <container:port> [<container:port> ...]",
+        print(f"Usage: {sys.argv[0]} <config.yml> [--from-instances] [<container:port> ...]",
               file=sys.stderr)
         sys.exit(1)
 
     config_path = sys.argv[1]
     pairs = sys.argv[2:]
+    with open(config_path, "r") as f:
+        content = f.read()
+    pattern = re.compile(r'(https?://)([^:/\s"\']+):(\d+)([/\s"\',}\]]|$)')
+    discover = pairs[0] == "--from-instances"
+    groups = instance_urls(content, pattern, discover)
+    if discover:
+        if not groups:
+            sys.exit("No Queue Manager instances found.")
+        pairs = pairs[1:]
+        for port, entries in groups.items():
+            for name, _ in entries:
+                pairs.append(f"{name}:{port}")
 
     by_port = {}
     had_error = False
@@ -143,9 +167,6 @@ def main():
               "the script at a stale/wrong address.", file=sys.stderr)
         sys.exit(1)
 
-    with open(config_path, "r") as f:
-        content = f.read()
-
     # Matches http(s)://HOST:PORT and rewrites HOST only, for any PORT we
     # were asked to resolve. Leaves everything else (indentation, quoting,
     # comments, unrelated urls like Discord webhooks) untouched.
@@ -160,8 +181,7 @@ def main():
             return f"{scheme}{ip}:{port}{rest}"
         return match.group(0)
 
-    pattern = re.compile(r'(https?://)([^:/\s"\']+):(\d+)([/\s"\',}\]]|$)')
-    single, hosts = resolve_hosts(by_port, instance_urls(content, pattern))
+    single, hosts = resolve_hosts(by_port, groups, discover)
     new_content = pattern.sub(replace, content)
 
     if new_content != content:

@@ -78,11 +78,14 @@ curl -fsSL https://raw.githubusercontent.com/TotAnon/scripts/main/resolve_and_pa
 
 `resolve_and_patch.py` looks up the current IP of your `radarr`, `sonarr` and `qui` containers before each run and writes it into `queue_manager.yml`, so the script still finds them on a custom Docker network even after an IP changes. If your containers are reachable at fixed addresses instead, you can drop that step from `queue_manager.sh` and put the addresses in the yml yourself.
 
-Radarr and Sonarr containers can have any name. For each shared internal port,
-list every container in the wrapper and match each YAML `name` exactly, including case.
-For example, use `radarr-anime:7878 4k:7878 sonarr-anime:8989 tv:8989` alongside
-`qui:7476`. Keep `type` set to `radarr` or `sonarr`. Update the wrapper and helper
-together so the resolver can use the virtual environment's PyYAML.
+Update the helper and wrapper together. With `--from-instances`, the wrapper reads
+each Docker container from `instances[].name` and its internal port from `url`.
+Add instances only in YAML. For example, `name: radarr-anime` with
+`url: http://localhost:7878` resolves the container `radarr-anime`, even if other
+instances share port 7878. Use exact Docker names. The sample labels `Radarr`
+and `Sonarr` retain their original lowercase Docker defaults. Keep `type` set to
+`radarr` or `sonarr`. The wrapper still specifies `qui:7476`.
+
 If Arr rejects Docker IPs with **Invalid Hostname**, skip the resolver and use
 distinct published host ports on `127.0.0.1`.
 
@@ -131,4 +134,4 @@ If the changelog says `queue_manager.sh` itself changed, paste the new version i
 - **A paused torrent never resumes:** it waits until nothing on any of your qBittorrent clients is actively downloading (other losers the script is finishing don't count). If you always have something downloading (e.g. autobrr racing), it'll keep waiting.
 - **A loser keeps pausing and resuming:** that's expected when downloads come and go. It pauses whenever something else is downloading and picks up where it left off once things are quiet.
 - **"Quality position unknown" in the log:** a quality profile couldn't be read, or a release's quality isn't in its profile. CF score decided that one instead.
-- **Containers not found:** `resolve_and_patch.py` needs the containers to be running and named `radarr`, `sonarr` and `qui` (or edit the names in `queue_manager.sh`).
+- **Containers not found:** `resolve_and_patch.py` requires running containers. Check instance names in YAML and the qui argument in `queue_manager.sh`.

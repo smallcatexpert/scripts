@@ -18,8 +18,6 @@ if [ ! -f "$BASE/queue_manager.py" ]; then
 fi
 
 "$BASE/python-venv/bin/python3" "$BASE/resolve_and_patch.py" "$BASE/queue_manager.yml" \
-    radarr:7878 \
-    sonarr:8989 \
-    qui:7476
+    --from-instances qui:7476
 
 "$BASE/python-venv/bin/python3" "$BASE/queue_manager.py"
