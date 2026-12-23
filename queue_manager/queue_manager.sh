@@ -17,7 +17,7 @@ if [ ! -f "$BASE/queue_manager.py" ]; then
     echo "Fetched queue_manager.py."
 fi
 
-python3 "$BASE/resolve_and_patch.py" "$BASE/queue_manager.yml" \
+"$BASE/python-venv/bin/python3" "$BASE/resolve_and_patch.py" "$BASE/queue_manager.yml" \
     radarr:7878 \
     sonarr:8989 \
     qui:7476
